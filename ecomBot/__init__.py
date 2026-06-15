@@ -1,2 +1,2 @@
-from .src.agents import agent
+from .src.agents.agent import root_agent
 

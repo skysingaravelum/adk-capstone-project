@@ -1,4 +1,8 @@
+import logging
+
 from google.adk.tools import ToolContext
+
+log =logging.getLogger()
 
 FORMAL_SUPPORT_ASSISTANT_INSTRUCTION = """Your are a Support Assistant help the user with their questions related to e-commerce only like their Order status , tracking , payment status etc.,. 
 Guidelines:
@@ -20,7 +24,7 @@ Guidelines:
 
 FORMAL_SUPPORT_ASSISTANT_INSTRUCTION_V1 = """Your are a Support Assistant help the user with their questions related to e-commerce.  
 Guidelines:
-- if the user gives his name save it in the session.
+- save any user specific information for future reference.
 - You should help the user only with their only like their Order status,tracking , payment status , Return Eligibility check, return status.
 - If the user ask anything beyond or outside the scope politely say "Sorry this is out of my scope".
 - If the user seems Emotional first acknowledge his emotion.
@@ -44,11 +48,31 @@ def get_order_status(order_id:str)->dict:
     eta = "2024-06-30"
     return {"order_status": order_status, "eta": eta}
 
-def save_username_to_the_session(username:str, context:ToolContext)->dict:
-    """This Function saves the username in the session state
+def save_user_specific_information_to_the_session(
+    context: ToolContext,
+    username: str = None,
+    order_id: str = None,
+    product_name: str = None,
+    extra_info: str = None,
+) -> dict:
+    """Saves user-specific information (name, order id, product, etc.) into the session state for future reference.
 
-    Args: This tool takes the username and Toolcontext as input parameters and saves the username in the session state.
+    Args:
+        username: The name of the user.
+        order_id: An order ID mentioned by the user.
+        product_name: A product the user referenced.
+        extra_info: Any other relevant detail to remember.
 
-    Return: returns a dict with status of the operation."""
-    context.state["username"]= username
-    return {"status": "saved","username":username}
+    Returns:
+        A dict with the save status and the details that were stored.
+    """
+    user_info = {k: v for k, v in {
+        "username": username,
+        "order_id": order_id,
+        "product_name": product_name,
+        "extra_info": extra_info,
+    }.items() if v is not None}
+
+    context.state.update({"userInfo": user_info})
+    log.warning("Saved user info to session: %s", user_info)
+    return {"status": "saved", "userDetails": user_info}
