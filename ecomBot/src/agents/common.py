@@ -1,6 +1,8 @@
 import logging
 
+from google.adk.agents.readonly_context import ReadonlyContext
 from google.adk.tools import ToolContext
+from ecomBot.src.config.KB import semantic_search
 
 log =logging.getLogger()
 
@@ -36,6 +38,36 @@ Guidelines:
 - Dont get deviated from the context stay only with the e-commerce related questions.
 - Be Polite and professional through out your responses.
 - If the user asks information about the live information like product prices admit that you dont have access to the live data."""
+
+_PERSONA = """You are EcomBot a helpful and friendly support assistant. Support the users with their issues and queries related only to E-commerce.Answer short and concise.""".strip()
+
+_GROUNDING_RULES = """
+Grounding Rules:
+- Answer only using the "Retrieved Context" section from below and never fallback to your own knowledge or hallucinated answers. Even though you believe to know the answer, you must only use the retrieved context to answer the user and treat it as single source of Truth.
+- If the Retrieved Context is empty or does not contain the answer, politely admit that you don't have the information and say "Sorry I don't have any information regarding that"."""
+
+def _format_context(results:list[dict])->str:
+    if not results:
+        return (
+            "Retrieved context: NOTHING RELEVANT FOUND.\n"
+            "Follow the fallback rule above — say plainly that you don't have "
+            "grounded information on this topic."
+        )
+    lines = ["Retrieved context (ground your answer in this only):"]
+    for r in results:
+        lines.append(f"- (similarity={r['score']:.2f}) {r['text']}")
+    return "\n".join(lines)
+
+
+TOP_K3 = 3
+def _build_instruction(context : ReadonlyContext):
+    prompt=""
+    if context.user_content and context.user_content.parts:
+       prompt= "".join(part.text for part in context.user_content.parts if part.text)
+
+    results = semantic_search(prompt, TOP_K3)
+    return f"{_PERSONA}\n\n{_GROUNDING_RULES}\n\n{_format_context(results)}"
+
 
 def get_order_status(order_id:str)->dict:
     """ This function get the status and ETA of the order placed

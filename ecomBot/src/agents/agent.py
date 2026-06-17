@@ -7,8 +7,6 @@ import sys
 import os
 from typing import Any
 
-# Ensure the project root is on sys.path so absolute imports work
-# whether this file is run directly or imported as part of a package.
 _project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
 if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
@@ -22,7 +20,8 @@ from ecomBot.src.config.db import execute
 from ecomBot.src.config.reddis_client import save_session_state
 from ecomBot.src.config.settings import settings
 
-from ecomBot.src.agents.common import FORMAL_SUPPORT_ASSISTANT_INSTRUCTION_V1, get_order_status, save_user_specific_information_to_the_session
+from ecomBot.src.agents.common import FORMAL_SUPPORT_ASSISTANT_INSTRUCTION_V1, get_order_status, \
+    save_user_specific_information_to_the_session, _build_instruction
 
 log = logging.getLogger("day04")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
@@ -38,11 +37,19 @@ root_agent = Agent(
     tools=[get_order_status,save_user_specific_information_to_the_session]
 )
 
+rag_agent = Agent(
+    model=LiteLlm(model=Model),
+    name='RAG_ECOMBOT',
+    description= 'A helpful assistant for user questions.',
+    instruction= _build_instruction,
+    tools=[get_order_status,save_user_specific_information_to_the_session]
+)
+
 def _build_message(text: str) -> types.Content:
     return types.Content(role="user", parts=[types.Part(text=text)])
 
 async def main():
-    runner, userId, sessionId =  await make_runner(root_agent, None, None)
+    runner, userId, sessionId =  await make_runner(rag_agent, None, None)
     await run_repl(runner, userId, sessionId)
 
 async def run_repl(runner:Runner,userId:str,sessionId : str)->None:
@@ -68,14 +75,15 @@ def _wrap(text: str, width: int = 74) -> str:
 async def _ask(runner :Runner,prompt:str,userid:str,sessionid:str,*,record_history:bool) -> str:
     reply = ""
     tool_events: list[dict] = []
-    async  for event in runner.run_async(user_id=userid,session_id=sessionid,new_message=_build_message(prompt),):
+    async  for event in runner.run_async(user_id=userid,session_id=sessionid,new_message=_build_message(prompt)):
         if event.content and event.content.parts:
             for part in event.content.parts:
                 if hasattr(part,"function_call") and part.function_call:
                     fc = part.function_call
                     tool_events.append({"name":fc.name,"args":dict(fc.args or {})})
         if event.is_final_response():
-            reply = event.content.parts[0].text
+            if event.content and event.content.parts and event.content.parts[0].text:
+                reply = event.content.parts[0].text
     reply.strip()
     if record_history:
         record_turn(userid,sessionid,"User",prompt)
