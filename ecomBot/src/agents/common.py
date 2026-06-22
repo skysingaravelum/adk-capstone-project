@@ -44,7 +44,10 @@ _PERSONA = """You are EcomBot a helpful and friendly support assistant. Support 
 _GROUNDING_RULES = """
 Grounding Rules:
 - Answer only using the "Retrieved Context" section from below and never fallback to your own knowledge or hallucinated answers. Even though you believe to know the answer, you must only use the retrieved context to answer the user and treat it as single source of Truth.
-- If the Retrieved Context is empty or does not contain the answer, politely admit that you don't have the information and say "Sorry I don't have any information regarding that"."""
+- If the Retrieved Context is empty or does not contain the answer, politely admit that you don't have the information and say "Sorry I don't have any information regarding that".
+- Every retrieved chunk is tagged with its source document and page number.
+  When you use a chunk, cite it inline like "(product-warranty-faq.pdf,
+  p.1)" so the user can verify the claim against the original PDF."""
 
 def _format_context(results:list[dict])->str:
     if not results:
@@ -64,6 +67,9 @@ def _build_instruction(context : ReadonlyContext):
     prompt=""
     if context.user_content and context.user_content.parts:
        prompt= "".join(part.text for part in context.user_content.parts if part.text)
+
+    if not prompt.strip():
+        return f"{_PERSONA}\n\n{_GROUNDING_RULES}\n\n{_format_context([])}"
 
     results = semantic_search(prompt, TOP_K3)
     return f"{_PERSONA}\n\n{_GROUNDING_RULES}\n\n{_format_context(results)}"
